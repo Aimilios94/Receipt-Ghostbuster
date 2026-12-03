@@ -74,10 +74,16 @@ function GroupDetailModal({ group, onClose, onReceipt, onOpenExpense }) {
   );
 }
 
+// CSV/formula injection guard (Swarm R1-02, finding M4): a text cell that starts with
+// = + - @ TAB or CR would run as a formula in Excel/Sheets/LibreOffice, so it gets a
+// leading ' (OWASP advice) and is kept as text. Real numbers (typeof number) and plain
+// numeric strings like "-12.50" are left alone so amounts still export as numbers.
 function toCsv(columns, rows) {
+  const NUMERIC = /^[-+]?\d+(\.\d+)?$/;
   const esc = (v) => {
-    const s = v == null ? "" : String(v);
-    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v == null ? "" : String(v);
+    if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s) && !NUMERIC.test(s)) s = `'${s}`;
+    return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [columns.join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
 }
