@@ -14,7 +14,16 @@ Everything beyond the README's [Quickstart](../README.md#quickstart).
 2. Create a user under Supabase → Authentication → Users, and set `DEV_USER_ID` to its UUID.
 3. Copy `frontend/.env.example` to `frontend/.env`. It defaults to `VITE_API_BASE_URL=http://localhost:8000`.
 
-> **Keep the backend on localhost.** The frontend has no login yet, so with `DEV_USER_ID` set, any request without a token acts as that user, deletes included.
+> **Keep the backend on localhost.** The frontend has no login yet, so with `DEV_USER_ID` set, a request without a token acts as that user, deletes included.
+>
+> The backend only allows that tokenless fallback when the environment is clearly local (all three):
+> 1. `SUPABASE_JWT_SECRET` is **empty**. Once you set it, every request needs a token.
+> 2. The request comes from **this machine** (`127.0.0.1` or `::1`). `X-Forwarded-For`, `X-Real-IP` and `Host` headers don't count.
+> 3. `VERCEL` is **not** set (a hosting platform is never local).
+>
+> Otherwise the request gets 401, and the backend log says why. Every time the fallback is used, the log shows a `DEV_USER_ID demo fallback used` warning.
+>
+> **Docker:** a caller in a container (the backend in Docker, or n8n reaching it at `host.docker.internal`) is not `127.0.0.1` to the backend, so it gets 401 without a token. This includes the n8n weekly `/subscriptions/detect` cron.
 
 ## Install
 
