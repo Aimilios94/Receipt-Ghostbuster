@@ -106,6 +106,17 @@ class Settings(BaseSettings):
     # --- Confidence gate ---
     confidence_threshold: float = 0.8
 
+    # --- Upload limits (Swarm R1-04, finding M3) ---
+    # Largest upload accepted on /extract, /expenses/{id}/rescan and /bank/import, in
+    # bytes. Bigger files get HTTP 413 after reading at most this many bytes + 1, so an
+    # oversized body is never held in memory whole. 15 MiB fits a full-resolution 48 MP
+    # phone JPEG (~8–12 MB) and any real bank statement, with headroom.
+    max_upload_bytes: int = 15 * 1024 * 1024
+    # Largest receipt image accepted, in pixels (width x height), read from the image
+    # header before decoding. 60 M fits 48–50 MP phone sensors; above that a tiny file can
+    # decode to GBs of RAM (a 150 MP PNG of 18 KB peaked at ~1.2 GB in R1-01).
+    max_image_pixels: int = 60_000_000
+
     # --- Chatbot response cache (v0.5 Slice 3) ---
     # A repeated single-shot question over an UNCHANGED ledger returns a cached answer
     # (skips the model round-trip). The cache key includes a ledger fingerprint, so it

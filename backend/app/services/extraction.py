@@ -336,13 +336,40 @@ def _guess_media_type(filename: str | None, content: bytes) -> str:
     return "image/jpeg"
 
 
-def is_readable_image(content: bytes) -> bool:
+def image_pixels(content: bytes) -> int | None:
+    """Width x height from the image header (no pixel decoding), or None if unknown."""
+    if not _PIL_OK or not content:
+        return None
+    try:
+        with Image.open(io.BytesIO(content)) as im:
+            w, h = im.size
+        return w * h
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def image_too_large(content: bytes, max_pixels: int) -> bool:
+    """True if the image header claims more than `max_pixels` pixels (decompression bomb
+    guard, Swarm R1-04 / M3). Checked before anything decodes the image."""
+    px = image_pixels(content)
+    return px is not None and px > max_pixels
+
+
+def is_readable_image(content: bytes, max_pixels: int | None = None) -> bool:
     """True if `content` decodes as an image the vision provider accepts (PNG/JPEG/
     GIF/WebP). A cheap guard so an undecodable upload — e.g. a text file renamed to
     `.jpg`, or a truncated/corrupt photo — is rejected with a clear message BEFORE the
     vision call, instead of the provider raising a 400 that bubbles up as an unhandled
-    500 (which also loses CORS headers and shows as "can't reach the backend")."""
+    500 (which also loses CORS headers and shows as "can't reach the backend").
+    An image over `max_pixels` (default: Settings.max_image_pixels) is not readable
+    either: it would decode to far more memory than a receipt needs."""
     if not content:
+        return False
+    if max_pixels is None:
+        from ..config import get_settings
+
+        max_pixels = get_settings().max_image_pixels
+    if image_too_large(content, max_pixels):
         return False
     if _PIL_OK:
         try:

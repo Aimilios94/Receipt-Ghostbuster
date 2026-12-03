@@ -11,6 +11,7 @@ from ..models import ColumnMapping
 from ..services import csv_import, monitoring, pdf_import, statements
 from ..services.csv_import import CsvImportError
 from ..services.pdf_import import PdfImportError
+from ..uploads import read_upload
 from .. import repository as repo
 
 router = APIRouter(prefix="/bank", tags=["bank"])
@@ -31,7 +32,7 @@ async def import_statement(
     ColumnMapping) or a text-based **PDF** (parsed via pdf_import). `note` is an
     optional free-text hint passed to the PDF extractor (e.g. an unusual date format
     or which column is the amount). Both formats produce the same normalized rows."""
-    raw = await file.read()
+    raw = await read_upload(file, get_settings())
 
     try:
         if _is_pdf(file.filename, raw):
