@@ -8,10 +8,18 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from ..auth import get_current_user_id
 from ..config import Settings, get_settings
+from ..uploads import read_upload
 from ..services import categorization, extraction, gating, monitoring, receipt_fields, validation, vat
 from .. import repository as repo
 
 router = APIRouter(tags=["extraction"])
+
+
+def _too_many_pixels(settings: Settings) -> str:
+    return (
+        f"This photo is too large in pixels (limit {settings.max_image_pixels // 1_000_000} MP, "
+        "MAX_IMAGE_PIXELS). Take it at a lower resolution or crop it."
+    )
 
 
 def _record_trace(user_id: str, trace: dict, **meta) -> None:
@@ -36,10 +44,12 @@ async def rescan_receipt(
     kept (so a bad re-shot never wipes good data)."""
     if not settings.llm_configured:
         raise HTTPException(status_code=503, detail="LLM provider is not configured.")
-    content = await file.read()
+    content = await read_upload(file, settings)
     if not content:
         raise HTTPException(status_code=400, detail="Empty file.")
-    if not extraction.is_readable_image(content):
+    if extraction.image_too_large(content, settings.max_image_pixels):
+        raise HTTPException(status_code=413, detail=_too_many_pixels(settings))
+    if not extraction.is_readable_image(content, settings.max_image_pixels):
         raise HTTPException(
             status_code=400,
             detail="This file isn't a readable image — upload a clear JPG, PNG or WebP photo.",
@@ -120,15 +130,24 @@ async def extract(
             ),
         )
 
-    content = await file.read()
+    content = await read_upload(file, settings)
     if not content:
         raise HTTPException(status_code=400, detail="Empty file.")
+
+    if extraction.image_too_large(content, settings.max_image_pixels):
+        return {
+            "expense": None,
+            "extraction": None,
+            "gated_to": None,
+            "readable": False,
+            "issues": [_too_many_pixels(settings)],
+        }
 
     # Reject an undecodable upload (a text file renamed .jpg, a corrupt/truncated photo)
     # up front — before burning several vision calls on it and before the provider's 400
     # bubbles up as an unhandled 500. Mirror the "unreadable" response so the UI shows a
     # clear retake prompt instead of "can't reach the backend".
-    if not extraction.is_readable_image(content):
+    if not extraction.is_readable_image(content, settings.max_image_pixels):
         return {
             "expense": None,
             "extraction": None,
